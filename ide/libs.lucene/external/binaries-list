@@ -14,5 +14,6 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-B4B3FBE8608B438D0A810D15187498E6DE974D0E org.apache.lucene:lucene-core:9.12.3
-1C25766443C63D4B75C4ACB5D2AE162A67D6F937 org.apache.lucene:lucene-analysis-common:9.12.3
+2783037C870AC9D35F5CFDD6192115E303304C2C org.apache.lucene:lucene-core:10.6.1
+AA79F3D92099A94A9F9B64DF4E7CCDF6B701FCFB org.apache.lucene:lucene-analysis-common:10.6.1
+7B196F7E5C670B9112AA7AE694C4A2BCD43775DC org.apache.lucene:lucene-backward-codecs:10.6.1

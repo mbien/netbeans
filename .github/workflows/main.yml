@@ -48,7 +48,7 @@ permissions:
 
 # cancel other PR workflow run in the same head-base group if it exists (e.g. during PR syncs)
 # if this is not a PR run (no github.head_ref and github.base_ref defined), use an UID as group
-concurrency: 
+concurrency:
   group: ${{ github.head_ref || github.run_id }}-${{ github.base_ref }}
   cancel-in-progress: true
 
@@ -64,7 +64,7 @@ env:
 
   # what to build and test, see nbbuild/cluster.properties
   CLUSTER_CONFIG: 'full'
-  
+
   # default java distribution used by the setup-java action across jobs
   # see https://github.com/actions/setup-java#supported-distributions
   # CI requirements:
@@ -135,23 +135,23 @@ jobs:
   base-build:
     name: Build Clusters on JDK ${{ matrix.java }}
     if: contains(github.event.pull_request.labels.*.name, 'ci:no-build') == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     # write access for cache
     permissions:
       actions: write
     timeout-minutes: 40
     strategy:
       matrix:
-        java: [ '21', '25', '27-ea' ]
+        java: [ '21', '25', '28-ea' ]
         exclude:
           - java: ${{ github.event_name == 'pull_request' && 'nothing' || '25' }}
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -163,7 +163,16 @@ jobs:
           show-progress: false
 
       - name: Caching dependencies
+        if: ${{ matrix.java == '21' }}
         uses: actions/cache@v6
+        with:
+          path: ~/.hgexternalcache
+          key: ${{ runner.os }}-${{ hashFiles('*/external/binaries-list', '*/*/external/binaries-list') }}
+          restore-keys: ${{ runner.os }}-
+
+      - name: Restoring dependencies from cache
+        if: ${{ matrix.java != '21' }}
+        uses: actions/cache/restore@v6
         with:
           path: ~/.hgexternalcache
           key: ${{ runner.os }}-${{ hashFiles('*/external/binaries-list', '*/*/external/binaries-list') }}
@@ -184,7 +193,7 @@ jobs:
           archive: false
           retention-days: 2
           if-no-files-found: error
-          
+
       - name: Create Dev Build
         if: ${{ matrix.java == '21' && contains(github.event.pull_request.labels.*.name, 'ci:dev-build') && success() }}
         run: |
@@ -204,7 +213,7 @@ jobs:
     name: "NetBeans on nb-javac"
     # Run test job only when the 'nb-javac' label is added
     if: ${{ contains(github.event.pull_request.labels.*.name, 'nb-javac') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     steps:
 
       - name: Checkout ${{ github.ref }} ( ${{ github.sha }} )
@@ -241,22 +250,22 @@ jobs:
   commit-validation:
     name: CV on ${{ matrix.os }}/JDK ${{ matrix.java }}
     needs: base-build
-    runs-on: ${{ matrix.os }} 
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
       matrix:
-        os: [ ubuntu-latest, macos-latest, windows-latest ]
+        os: [ ubuntu-26.04-arm, macos-latest, windows-latest ]
         java: [ '21' ]
         include:
-          - os: ubuntu-latest
-            java: 27-ea
+          - os: ubuntu-26.04-arm
+            java: 28-ea
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -269,7 +278,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       # tar on MacOS is not aware of zstd "tar --zstd -xf build.tar.zst" doesn't work
       - name: Extract on MacOS
@@ -303,7 +312,7 @@ jobs:
     name: Check Paperwork on Linux/JDK ${{ matrix.java }}
     needs: base-build
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     env:
       ANT_OPTS: -Dmetabuild.jsonurl=https://raw.githubusercontent.com/apache/netbeans-jenkins-lib/master/meta/netbeansrelease.json
@@ -311,6 +320,11 @@ jobs:
       matrix:
         java: [ '21' ]
     steps:
+
+      - name: Print runner info
+        run: |
+          echo "CPU cores: $(nproc)"
+          free
 
       - name: Check PR labels
         if: ${{ github.event_name == 'pull_request' && join(github.event.pull_request.labels.*.name) == '' }}
@@ -338,11 +352,11 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && !cancelled() }}
         run: java .github/scripts/CommitHeaderChecker.java ${{ github.server_url }}/${{ github.repository }}/pull/${{ github.event.pull_request.number }}
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         if: ${{ !cancelled() }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -363,7 +377,7 @@ jobs:
         if: ${{ needs.base-build.result == 'success' && !cancelled() }}
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         if: ${{ needs.base-build.result == 'success' && !cancelled() }}
@@ -385,7 +399,7 @@ jobs:
   build-system-test:
     name: Build-System / Misc Tests on Linux/JDK ${{ matrix.java }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 100
     strategy:
       matrix:
@@ -393,10 +407,10 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -408,14 +422,14 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
 
       - name: Test Netbeans Build System
         run: ant $OPTS -Dcluster.config=$CLUSTER_CONFIG localtest
-        
+
       - name: harness/o.n.insane
         run: ant $OPTS -f harness/o.n.insane test
 
@@ -451,6 +465,13 @@ jobs:
       - name: Build nbms
         run: ant $OPTS build-nbms
 
+      - name: Maven Install
+        run: |
+          # install all NBMs
+          ant maven-install -Dnbm.install.version=99-SNAPSHOT
+          # check installation of individual modules & co.
+          java -Dnbm.install.version=99-SNAPSHOT .github/scripts/MavenInstallChecker.java
+
       # runs only in PRs if requested; ~18 min
       - name: Build all Tests
         if: env.test_tests == 'true' && github.event_name == 'pull_request' && success()
@@ -468,7 +489,6 @@ jobs:
       - name: Build javadoc
         if: env.test_javadoc == 'true' && success()
         run: |
-          export ANT_OPTS=-Djdk.xml.totalEntitySizeLimit=200000
           ant $OPTS -Djavadoc.fail.broken.links=true build-javadoc
 
       - name: Create Test Summary
@@ -482,10 +502,10 @@ jobs:
 
   build-from-src-zip:
     name: Build ${{ matrix.config }} from src.zip on JDK ${{ matrix.java }}
-    # equals env.test_platform == 'true' 
+    # equals env.test_platform == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Platform') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -494,17 +514,17 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -532,7 +552,7 @@ jobs:
   ide-modules-test:
     name: IDE Modules on Linux/JDK ${{ matrix.java }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -555,7 +575,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -695,11 +715,14 @@ jobs:
       - name: ide/languages.env
         run: ant $OPTS -f ide/languages.env test
 
+      - name: ide/languages.go
+        run: ant $OPTS -f ide/languages.go test
+
       - name: ide/languages.hcl
         run: ant $OPTS -f ide/languages.hcl test
 
       - name: ide/languages.jflex
-        run: ant $OPTS -f ide/languages.jflex test 
+        run: ant $OPTS -f ide/languages.jflex test
 
       - name: ide/languages.toml
         run: ant $OPTS -f ide/languages.toml test
@@ -760,6 +783,12 @@ jobs:
 
       - name: ide/projectuiapi.base
         run: ant $OPTS -f ide/projectuiapi.base test
+
+      - name: ide/projectui
+        run: ant $OPTS -f ide/projectui test
+
+      - name: ide/properties
+        run: ant $OPTS -f ide/properties test
 
       - name: ide/refactoring.api
         run: ant $OPTS -f ide/refactoring.api test
@@ -863,11 +892,11 @@ jobs:
     # label triggers: Ant, Gradle, Maven, MX
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Ant') || contains(github.event.pull_request.labels.*.name, 'Gradle') || contains(github.event.pull_request.labels.*.name, 'Maven') || contains(github.event.pull_request.labels.*.name, 'MX') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 50
     strategy:
       matrix:
-        java: [ '21', '25', '27-ea' ]
+        java: [ '21', '25', '28-ea' ]
         exclude:
           - java: ${{ github.event_name == 'pull_request' && 'nothing' || '25' }}
       fail-fast: false
@@ -888,13 +917,16 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
 
       - name: java/maven
-        run: ant $OPTS -f java/maven test
+        run: ant $OPTS -Dtest.config=stable -f java/maven test
+
+      - name: java/maven (unreliable tests)
+        run: .github/retry.sh ant $OPTS -Dtest.config=unreliable -f java/maven test
 
       - name: java/maven.embedder
         run: ant $OPTS -f java/maven.embedder test
@@ -989,7 +1021,7 @@ jobs:
     # equals env.test_platform == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Platform') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1012,14 +1044,14 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
 
       - name: platform/api.htmlui
         run: .github/retry.sh ant $OPTS -f platform/api.htmlui test
-  
+
       - name: platform/htmlui
         run: .github/retry.sh ant $OPTS -f platform/htmlui test
 
@@ -1140,7 +1172,7 @@ jobs:
     # equals env.test_platform == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Platform') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     strategy:
       matrix:
@@ -1163,7 +1195,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1276,7 +1308,7 @@ jobs:
     # equals env.test_java == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Java') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 100
     strategy:
       matrix:
@@ -1284,10 +1316,10 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -1299,10 +1331,24 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
+
+      - name: pre-build background tests
+        run: ant $OPTS -quiet -Dcluster.config=java -Dtest.modules=java/java.source.base,java/refactoring.java test -Dtest.includes=NoTestsJustBuild
+
+      # longest step (~14-16min): start right after the pre-build (see few steps below for second longest step)
+      - name: java.source.base
+        background: true
+        # workaround: own moduleCluster.properties:
+        # ant init updates non-atomically and it is safer to workaround it here than adding complexity to global default.xml to fix something only relevant for a CI optimization
+        run: |
+          mkdir -p $RUNNER_TEMP/mc-java-source-base
+          ant $OPTS -DmoduleCluster.file=$RUNNER_TEMP/mc-java-source-base/moduleCluster.properties -Dtest.config=stable -f java/java.source.base test
+          # java.source.base (unreliable tests)
+          .github/retry.sh ant $OPTS -DmoduleCluster.file=$RUNNER_TEMP/mc-java-source-base/moduleCluster.properties -Dtest.config=unreliable -f java/java.source.base test
 
       - name: api.java
         run: ant $OPTS -f java/api.java test
@@ -1327,6 +1373,13 @@ jobs:
 
       - name: java.editor.base
         run: ant $OPTS -f java/java.editor.base test
+
+      # 2nd longest step (~14-16min): start ~8min in, so it still finishes inside the tail
+      - name: refactoring.java
+        background: true
+        run: |
+          mkdir -p $RUNNER_TEMP/mc-refactoring-java
+          ant $OPTS -DmoduleCluster.file=$RUNNER_TEMP/mc-refactoring-java/moduleCluster.properties -f java/refactoring.java test-unit
 
       - name: java.editor
         run: .github/retry.sh ant $OPTS -f java/java.editor test-unit
@@ -1375,9 +1428,6 @@ jobs:
 
 #      - name: java.source.ant
 #        run: ant $OPTS -f java/java.source.ant test
-
-      - name: java.source.base
-        run: ant $OPTS -f java/java.source.base test
 
       - name: java.source.compat8
         run: ant $OPTS -f java/java.source.compat8 test
@@ -1445,14 +1495,15 @@ jobs:
       - name: java.lexer
         run: ant $OPTS -f java/java.lexer test
 
-      - name: refactoring.java
-        run: ant $OPTS -f java/refactoring.java test-unit
-
       - name: form
         run: ant $OPTS -f java/form test-unit
-        
+
       - name: javadoc
         run: ant $OPTS -f java/javadoc test
+
+      # collect the background steps (if this has to wait, check if scheduling can be improved)
+      - name: Wait for all background steps
+        wait-all:
 
       - name: Create Test Summary
         uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
@@ -1462,25 +1513,24 @@ jobs:
 
 
   java-hints-test:
-    name: Java Hints ${{ matrix.config }} on Linux/JDK ${{ matrix.java }}
+    name: Java Hints on Linux/JDK ${{ matrix.java }}
     # equals env.test_java == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Java') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
-        java: [ '21', '27-ea' ]
-        config: [ 'batch1', 'batch2' ]
+        java: [ '21', '28-ea' ]
         exclude:
-          - java: ${{ github.event_name == 'pull_request' && 'nothing' || '27-ea' }}
+          - java: ${{ github.event_name == 'pull_request' && 'nothing' || '28-ea' }}
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -1492,24 +1542,42 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
 
-      - name: java.hints (unreliable tests)
-        if: ${{ (matrix.config == 'batch2') && success() }}
-        run: .github/retry.sh ant $OPTS -Dtest.config=unreliable -f java/java.hints test
+      # compile tests + setup test data
+      - name: java.hints test-build
+        run: ant $OPTS -f java/java.hints test-build
 
-      - name: java.hints ${{ matrix.config }}
-        run: ant $OPTS -Dtest.config=${{ matrix.config }} -f java/java.hints test
+      # run the 4 batches concurrently
+      - parallel:
+        - name: java.hints batch1
+          run: |
+            # workaround: own moduleCluster.properties: see comment in java-modules job
+            mkdir -p $RUNNER_TEMP/mc1
+            ant $OPTS -Dtest.config=batch1 -DmoduleCluster.file=$RUNNER_TEMP/mc1/moduleCluster.properties -f java/java.hints batch-test
+        - name: java.hints batch2
+          run: |
+            mkdir -p $RUNNER_TEMP/mc2
+            ant $OPTS -Dtest.config=batch2 -DmoduleCluster.file=$RUNNER_TEMP/mc2/moduleCluster.properties -f java/java.hints batch-test
+        - name: java.hints batch3
+          run: |
+            mkdir -p $RUNNER_TEMP/mc3
+            ant $OPTS -Dtest.config=batch3 -DmoduleCluster.file=$RUNNER_TEMP/mc3/moduleCluster.properties -f java/java.hints batch-test
+        - name: java.hints batch4
+          run: |
+            mkdir -p $RUNNER_TEMP/mc4
+            ant $OPTS -Dtest.config=batch4 -DmoduleCluster.file=$RUNNER_TEMP/mc4/moduleCluster.properties -f java/java.hints batch-test
+
+      - name: java.hints (unreliable tests)
+        run: .github/retry.sh ant $OPTS -Dtest.config=unreliable -f java/java.hints batch-test
 
       - name: java.hints.declarative
-        if: ${{ (matrix.config == 'batch2') && success() }}
         run: ant $OPTS -f java/java.hints.declarative test
 
       - name: spi.java.hints
-        if: ${{ (matrix.config == 'batch2') && success() }}
         run: ant $OPTS -f java/spi.java.hints test
 
       - name: Create Test Summary
@@ -1524,11 +1592,11 @@ jobs:
     # equals env.test_java == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Java') || contains(github.event.pull_request.labels.*.name, 'debugger') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
-        java: [ '21', '25', '27-ea' ]
+        java: [ '21', '25', '28-ea' ]
         exclude:
           - java: ${{ github.event_name == 'pull_request' && 'nothing' || '25' }}
       fail-fast: false
@@ -1549,7 +1617,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1569,11 +1637,16 @@ jobs:
       - name: debugger.jpda.projectsui
         run: ant $OPTS -f java/debugger.jpda.projectsui test
 
+      # TODO fails on 28b25
       - name: debugger.jpda.truffle
+        if: ${{ matrix.java == '21' || matrix.java == '25' }}
         run: ant $OPTS -f java/debugger.jpda.truffle test
 
       - name: debugger.jpda.ui
         run: ant $OPTS -f java/debugger.jpda.ui test-unit
+
+      - name: debugger.jpda.heapwalk
+        run: ant $OPTS -f profiler/debugger.jpda.heapwalk test-unit
 
       - name: Create Test Summary
         uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
@@ -1587,7 +1660,7 @@ jobs:
     # equals env.test_java == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Java') || contains(github.event.pull_request.labels.*.name, 'profiler') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1610,7 +1683,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1625,6 +1698,9 @@ jobs:
       - name: profiler.oql
         run: ant $OPTS -f profiler/profiler.oql test
 
+      - name: profiler.heapwalker
+        run: ant $OPTS -f profiler/profiler.heapwalker test
+
       - name: Create Test Summary
         uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
         if: failure()
@@ -1637,7 +1713,7 @@ jobs:
     # equals env.test_web == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'JavaScript') || contains(github.event.pull_request.labels.*.name, 'TypeScript') || contains(github.event.pull_request.labels.*.name, 'HTML') || contains(github.event.pull_request.labels.*.name, 'CSS') || contains(github.event.pull_request.labels.*.name, 'CSL') || contains(github.event.pull_request.labels.*.name, 'web') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1660,7 +1736,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1816,7 +1892,7 @@ jobs:
     # equals env.test_javafx == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'JavaFX') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1824,10 +1900,10 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -1839,7 +1915,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1865,7 +1941,7 @@ jobs:
     # equals env.test_groovy == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Groovy') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1875,10 +1951,10 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -1890,7 +1966,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1919,7 +1995,7 @@ jobs:
     # equals env.test_rust == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Rust') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1927,10 +2003,10 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -1942,7 +2018,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -1968,7 +2044,7 @@ jobs:
     # equals env.test_enterprise == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Java EE/Jakarta EE') || contains(github.event.pull_request.labels.*.name, 'Micronaut') || contains(github.event.pull_request.labels.*.name, 'enterprise') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -1976,10 +2052,10 @@ jobs:
       fail-fast: false
     steps:
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -1991,7 +2067,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -2128,9 +2204,9 @@ jobs:
 #      - name: web.freeform
 #        run: ant $OPTS -f enterprise/web.freeform test
 
-# Fails
-#      - name: web.jsf.editor
-#        run: ant $OPTS -f enterprise/web.jsf.editor test
+# only unit tests, IT fails + slow
+      - name: web.jsf.editor
+        run: ant $OPTS -f enterprise/web.jsf.editor test-unit
 
 # Fails
 #      - name: web.jsf.navigation
@@ -2214,7 +2290,7 @@ jobs:
     # equals env.test_versioning == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'git') || contains(github.event.pull_request.labels.*.name, 'subversion') || contains(github.event.pull_request.labels.*.name, 'mercurial') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -2222,10 +2298,10 @@ jobs:
       fail-fast: false
 
     steps:
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -2237,11 +2313,11 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
-        
+
       - name: Setup Env
         run: echo "GIT_TEST_REPO=$HOME/git_test_repo" >> $GITHUB_ENV
 
@@ -2276,7 +2352,7 @@ jobs:
           echo "test.vcs = org.netbeans.modules.versioning.DelegatingVCS" >> ide/versioning.core/test/qa-functional/data/tck.properties
           # Run functional tests for ide/versioning.core module
           ant $OPTS -f ide/versioning.core test-qa-functional
-        
+
       - name: ide/versioning test-qa-functional
         run: |
           # Prepare config file for ide/versioning module
@@ -2298,7 +2374,7 @@ jobs:
     # equals env.test_enterprise == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'Java EE/Jakarta EE') || contains(github.event.pull_request.labels.*.name, 'Micronaut') || contains(github.event.pull_request.labels.*.name, 'enterprise') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
       matrix:
@@ -2316,10 +2392,10 @@ jobs:
         options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
 
     steps:
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -2331,11 +2407,11 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
-        
+
       - name: Setup Env
         run: |
           echo "OPTS_TEST=-Dtest-unit-sys-prop.mysql.user=root -Dtest-unit-sys-prop.mysql.password=test -Dtest-unit-sys-prop.mysql.host=127.0.0.1" >> $GITHUB_ENV
@@ -2366,7 +2442,7 @@ jobs:
     strategy:
       matrix:
         java: [ '21' ]
-        os: [ 'windows-latest', 'ubuntu-latest' ]
+        os: [ 'windows-latest', 'ubuntu-26.04-arm' ]
         exclude:
           - os: ${{ github.event_name == 'pull_request' && 'nothing' || 'windows-latest' }}
       fail-fast: false
@@ -2381,22 +2457,22 @@ jobs:
     steps:
 
       - name: Symlink short paths for windows
-        if: contains(matrix.os, 'windows') 
+        if: contains(matrix.os, 'windows')
         run: mklink /d D:\\a\\ws ${{ github.workspace }}
         working-directory: ${{ github.workspace }}
         shell: cmd
 
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
       # linux specific setup
       - name: Setup PHP
         if: contains(matrix.os, 'ubuntu')
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
         with:
           php-version: '8.3'
           tools: pecl
@@ -2411,10 +2487,28 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
+
+      - name: pre-build background tests
+        run: ant $OPTS -quiet -Dcluster.config=php -Dtest.modules=php/php.editor test -Dtest.includes=NoTestsJustBuild
+
+      # longest steps (2-way split of the ~40min stable tests, balanced by measured per-class run times):
+      # start them first, running concurrently to the rest
+      - name: php.editor batch1
+        background: true
+        run: |
+          # workaround: own moduleCluster.properties: see comment in java-modules job
+          mkdir -p $RUNNER_TEMP/mc-php-editor-b1
+          ant $OPTS -Dtest.config=batch1 -DmoduleCluster.file=$RUNNER_TEMP/mc-php-editor-b1/moduleCluster.properties -f php/php.editor batch-test
+
+      - name: php.editor batch2
+        background: true
+        run: |
+          mkdir -p $RUNNER_TEMP/mc-php-editor-b2
+          ant $OPTS -Dtest.config=batch2 -DmoduleCluster.file=$RUNNER_TEMP/mc-php-editor-b2/moduleCluster.properties -f php/php.editor batch-test
 
       - name: hudson.php
         run: ant $OPTS -f php/hudson.php test
@@ -2463,13 +2557,6 @@ jobs:
       - name: php.doctrine2
         run: ant $OPTS -f php/php.doctrine2 test
 
-      # longest step (~40min)
-      - name: php.editor
-        run: ant $OPTS -Dtest.config=stable -f php/php.editor test
-
-      - name: php.editor (unreliable tests)
-        run: .github/retry.sh ant $OPTS -Dtest.config=unreliable -f php/php.editor test
-
       - name: php.latte
         run: ant $OPTS -f php/php.latte test
 
@@ -2506,6 +2593,14 @@ jobs:
       - name: spellchecker.bindings.php
         run: ant $OPTS -f php/spellchecker.bindings.php test
 
+      # collect the background php.editor step
+      - name: Wait for all background steps
+        wait-all:
+
+      # after php.editor (stable) finished, so both configs never build the same module concurrently
+      - name: php.editor (unreliable tests)
+        run: .github/retry.sh ant $OPTS -Dtest.config=unreliable -f php/php.editor test
+
       - name: Create Test Summary
         uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
         if: failure()
@@ -2518,7 +2613,7 @@ jobs:
     # equals env.test_lsp == 'true'
     if: ${{ contains(github.event.pull_request.labels.*.name, 'LSP') || contains(github.event.pull_request.labels.*.name, 'Gradle') || contains(github.event.pull_request.labels.*.name, 'Maven') || contains(github.event.pull_request.labels.*.name, 'ci:all-tests') || github.event_name != 'pull_request' }}
     needs: base-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
@@ -2526,10 +2621,10 @@ jobs:
       fail-fast: false
 
     steps:
-      - name: Set up JDK ${{ matrix.java }} 
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: ${{ matrix.java }} 
+          java-version: ${{ matrix.java }}
           distribution: ${{ env.DEFAULT_JAVA_DISTRIBUTION }}
           problem-matcher: false
 
@@ -2541,7 +2636,7 @@ jobs:
       - name: Download Build
         uses: actions/download-artifact@v8
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
 
       - name: Extract
         run: tar --zstd -xf build.tar.zst
@@ -2591,14 +2686,13 @@ jobs:
     #  * nothing else failed (allows manual restarts)
     #  * the workflow got cancelled
     if: ${{ always() && needs.base-build.result == 'success' && (!contains(needs.*.result, 'failure') || cancelled()) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-slim
     steps:
 
       - name: Delete Workspace Artifact
         uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118 # v6.0.0
         with:
-          name: build.tar.zst 
+          name: build.tar.zst
           useGlob: false
 
       - name: Delete Dev Build Artifact

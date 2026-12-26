@@ -146,6 +146,7 @@ import org.netbeans.modules.java.hints.spiimpl.JackpotTrees.CatchWildcard;
 import org.netbeans.modules.java.source.JavaSourceAccessor;
 import org.netbeans.modules.java.source.builder.TreeFactory;
 import org.netbeans.lib.nbjavac.services.CancelService;
+import org.netbeans.lib.nbjavac.services.NBAttr;
 import org.netbeans.lib.nbjavac.services.NBParserFactory.NBJavacParser;
 import org.netbeans.lib.nbjavac.services.NBParserFactory;
 import org.netbeans.lib.nbjavac.services.NBResolve;
@@ -649,6 +650,9 @@ public class Utilities {
         try {
             Attr attr = Attr.instance(jti.getContext());
             Env<AttrContext> env = ((JavacScope) scope).getEnv();
+            if (attr instanceof NBAttr nbAttr) {
+                nbAttr.prescanTypeAnnotations((JCTree) tree, env);
+            }
             if (tree instanceof JCExpression)
                 return attr.attribExpr((JCTree) tree,env, Type.noType);
             return attr.attribStat((JCTree) tree,env);
@@ -1532,18 +1536,8 @@ public class Utilities {
     private record OffsetSourcePositions(SourcePositions delegate, long offset) implements SourcePositions {
 
         @Override
-        public long getStartPosition(CompilationUnitTree cut, Tree tree) {
-            return getStartPosition(tree);
-        }
-
-        @Override
         public long getStartPosition(Tree tree) {
             return delegate.getStartPosition(tree) + offset;
-        }
-
-        @Override
-        public long getEndPosition(CompilationUnitTree cut, Tree tree) {
-            return getEndPosition(tree);
         }
 
         @Override
@@ -1609,18 +1603,8 @@ public class Utilities {
     private record ParserSourcePositions(JavacParser parser) implements SourcePositions {
 
         @Override
-        public long getStartPosition(CompilationUnitTree file, Tree tree) {
-            return getStartPosition(tree);
-        }
-
-        @Override
         public long getStartPosition(Tree tree) {
             return parser.getStartPos((JCTree)tree);
-        }
-
-        @Override
-        public long getEndPosition(CompilationUnitTree file, Tree tree) {
-            return getEndPosition(tree);
         }
 
         @Override
